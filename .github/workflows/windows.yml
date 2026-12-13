@@ -1,7 +1,7 @@
 name: Swell Scale Finder Windows
 on:
   push:
-    branches: ['main']
+    branches: ['main', 'english-default']
   workflow_dispatch:
 permissions:
   contents: read
@@ -44,4 +44,32 @@ jobs:
         with:
           name: Swell-Scale-Finder-0.2.0-Windows-x64
           path: package/
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure universal Mac
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DSWELL_TESTS=ON
+      - name: Build release
+        run: cmake --build build --config Release --parallel 3
+      - name: Check chords and MIDI
+        run: ./build/ScaleCheck
+      - name: Sign and package macOS bundles
+        run: |
+          mkdir -p package
+          cd build/ScaleFinder_artefacts/Release
+          for bundle in "AU/Swell Scale Finder.component" "VST3/Swell Scale Finder.vst3" "Standalone/Swell Scale Finder.app"; do
+            codesign --force --deep -s - "$bundle"
+            codesign --verify --deep --strict "$bundle"
+          done
+          ditto -c -k --keepParent VST3 ../../../package/Swell-Scale-Finder-macOS-VST3.zip
+          ditto -c -k --keepParent AU ../../../package/Swell-Scale-Finder-macOS-AU.zip
+          ditto -c -k --keepParent Standalone ../../../package/Swell-Scale-Finder-macOS-Standalone.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Swell-Scale-Finder-macOS
+          path: package/*.zip
           if-no-files-found: error
