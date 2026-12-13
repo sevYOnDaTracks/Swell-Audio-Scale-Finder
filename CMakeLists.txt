@@ -1,8 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
-project(SwellScaleFinder VERSION 0.1.1)
+project(SwellScaleFinder VERSION 0.2.0)
 set(CMAKE_CXX_STANDARD 17)
 if(MSVC)
     add_compile_options(/utf-8)
+    # Static MSVC runtime: no VCRUNTIME140.dll / MSVCP140.dll needed on the user's PC (JUCE inherits it too).
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 include(FetchContent)
 FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 8.0.4 GIT_SHALLOW TRUE)

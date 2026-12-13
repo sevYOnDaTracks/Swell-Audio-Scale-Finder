@@ -15,6 +15,21 @@ jobs:
         run: cmake -S . -B build -A x64 -DSWELL_TESTS=ON
       - name: Build release
         run: cmake --build build --config Release --parallel 3
+      - name: Check static MSVC runtime (no VCRUNTIME/MSVCP DLL)
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -products * -find "VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          if (-not $dumpbin) { throw "dumpbin not found" }
+          $bins = Get-ChildItem build -Recurse -File -Include *.vst3,*.exe | Where-Object { $_.FullName -match '_artefacts\\Release\\(VST3|Standalone)\\' }
+          if (-not $bins) { throw "No VST3/Standalone binary found" }
+          $bad = $false
+          foreach ($b in $bins) {
+            $deps = & $dumpbin /dependents $b.FullName | Out-String
+            Write-Host "== $($b.FullName)"; Write-Host $deps
+            if ($deps -match '(?i)(vcruntime|msvcp|api-ms-win-crt)') { Write-Host "::error::$($b.Name) depends on the dynamic MSVC runtime"; $bad = $true }
+          }
+          if ($bad) { exit 1 }
       - name: Check chords and MIDI
         run: ./build/Release/ScaleCheck.exe
       - name: Stage standalone and VST3
@@ -27,6 +42,6 @@ jobs:
           if (!(Test-Path 'package/Swell Scale Finder.vst3/Contents/x86_64-win/Swell Scale Finder.vst3')) { throw 'VST3 binary missing' }
       - uses: actions/upload-artifact@v4
         with:
-          name: Swell-Scale-Finder-0.1.1-Windows-x64
+          name: Swell-Scale-Finder-0.2.0-Windows-x64
           path: package/
           if-no-files-found: error

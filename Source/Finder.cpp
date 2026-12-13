@@ -2,18 +2,20 @@
 #include "BinaryData.h"
 #include <array>
 #include <atomic>
+#include "SwellLang.h"
 using namespace juce;
 
 static const StringArray names {"C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"};
-struct Scale { const char* name; std::vector<int> intervals; };
+// Scale names in English, French, Spanish (display only).
+struct Scale { const char* en; const char* fr; const char* es; std::vector<int> intervals; };
 static const Scale scales[] {
-    {"majeure",{0,2,4,5,7,9,11}}, {"mineure naturelle",{0,2,3,5,7,8,10}},
-    {"dorien",{0,2,3,5,7,9,10}}, {"phrygien",{0,1,3,5,7,8,10}},
-    {"lydien",{0,2,4,6,7,9,11}}, {"mixolydien",{0,2,4,5,7,9,10}},
-    {"locrien",{0,1,3,5,6,8,10}}, {"mineure harmonique",{0,2,3,5,7,8,11}},
-    {"mineure mélodique ascendante",{0,2,3,5,7,9,11}},
-    {"pentatonique majeure",{0,2,4,7,9}}, {"pentatonique mineure",{0,3,5,7,10}},
-    {"blues mineure",{0,3,5,6,7,10}}, {"par tons",{0,2,4,6,8,10}}
+    {"major","majeure","mayor",{0,2,4,5,7,9,11}}, {"natural minor","mineure naturelle","menor natural",{0,2,3,5,7,8,10}},
+    {"Dorian","dorien",u8"dórico",{0,2,3,5,7,9,10}}, {"Phrygian","phrygien","frigio",{0,1,3,5,7,8,10}},
+    {"Lydian","lydien","lidio",{0,2,4,6,7,9,11}}, {"Mixolydian","mixolydien","mixolidio",{0,2,4,5,7,9,10}},
+    {"Locrian","locrien","locrio",{0,1,3,5,6,8,10}}, {"harmonic minor","mineure harmonique",u8"menor armónica",{0,2,3,5,7,8,11}},
+    {"melodic minor (ascending)",u8"mineure mélodique ascendante",u8"menor melódica ascendente",{0,2,3,5,7,9,11}},
+    {"major pentatonic","pentatonique majeure",u8"pentatónica mayor",{0,2,4,7,9}}, {"minor pentatonic","pentatonique mineure",u8"pentatónica menor",{0,3,5,7,10}},
+    {"minor blues","blues mineure","blues menor",{0,3,5,6,7,10}}, {"whole tone","par tons","de tonos enteros",{0,2,4,6,8,10}}
 };
 static StringArray matches(int mask) {
     StringArray result;
@@ -21,7 +23,7 @@ static StringArray matches(int mask) {
         for (int root=0; root<12; ++root) {
             int candidate=0;
             for (int step : scale.intervals) candidate |= 1 << ((root+step)%12);
-            if (candidate==mask) result.add(names[root]+" "+String::fromUTF8(scale.name));
+            if (candidate==mask) result.add(names[root]+" "+swell::tr(scale.en,scale.fr,scale.es));
         }
     return result;
 }
@@ -74,7 +76,7 @@ class Editor final : public AudioProcessorEditor,private Timer {
     Processor& proc;
     std::array<TextButton,12> keys;
     TextEditor input, result;
-    TextButton apply{"Appliquer"},clear{"Effacer"};
+    TextButton apply{swell::tr("Apply","Appliquer","Aplicar")},clear{swell::tr("Clear","Effacer","Borrar")};
     Label status;
     int last=-1;
     Colour orange{0xffff903e},ink{0xff18181b};
@@ -89,7 +91,10 @@ class Editor final : public AudioProcessorEditor,private Timer {
         }
         status.setText(selected.joinIntoString("   "),dontSendNotification);
         auto found=matches(m);
-        result.setText(m==0 ? String::fromUTF8("Sélectionne tes notes pour commencer.") : found.isEmpty() ? "Aucune gamme exacte parmi les 13 types du catalogue." : found.joinIntoString("\n"),false);
+        result.setText(m==0 ? swell::tr("Select your notes to get started.",u8"Sélectionne tes notes pour commencer.","Selecciona tus notas para empezar.")
+                      : found.isEmpty() ? swell::tr("No exact match among the 13 scale types in the catalogue.","Aucune gamme exacte parmi les 13 types du catalogue.",
+                                                    u8"Ninguna escala exacta entre los 13 tipos del catálogo.")
+                                        : found.joinIntoString("\n"),false);
         result.setCaretPosition(0);
     }
     void submit() {
@@ -97,7 +102,7 @@ class Editor final : public AudioProcessorEditor,private Timer {
         for(auto t:StringArray::fromTokens(input.getText()," ,;\t","")) {
             if(t.isEmpty()) continue;
             int n=pitch(t);
-            if(n<0){status.setText("Note inconnue : "+t,dontSendNotification);return;}
+            if(n<0){status.setText(swell::tr("Unknown note: ","Note inconnue : ","Nota desconocida: ")+t,dontSendNotification);return;}
             m |= 1<<n;
         }
         proc.mask.store(m);last=-1;timerCallback();
@@ -115,7 +120,7 @@ public:
         }
         for(int i:{1,3,6,8,10}) keys[i].toFront(false);
         for(Component* c:std::initializer_list<Component*>{&input,&apply,&clear,&status,&result}) addAndMakeVisible(c);
-        input.setTextToShowWhenEmpty(String::fromUTF8("Ex. Do Ré Mi Fa Sol La Si"),Colours::grey);
+        input.setTextToShowWhenEmpty(swell::tr("e.g. C E G or Do Mi Sol",u8"Ex. Do Ré Mi Fa Sol La Si","Ej. Do Re Mi Fa Sol La Si"),Colours::grey);
         apply.onClick=input.onReturnKey=[this]{submit();};
         clear.onClick=[this]{proc.mask.store(0);input.clear();last=-1;timerCallback();};
         result.setMultiLine(true);result.setReadOnly(true);result.setFont(FontOptions(18));
@@ -127,8 +132,9 @@ public:
         g.fillAll(ink);g.drawImageWithin(ImageCache::getFromMemory(BinaryData::scale_finder_png,BinaryData::scale_finder_pngSize),24,18,40,40,RectanglePlacement::centred);
         g.setColour(Colours::white);g.setFont(FontOptions(23,Font::bold));g.drawText("SWELL",76,12,200,30,Justification::left);
         g.setColour(orange);g.setFont(FontOptions(14,Font::bold));g.drawText("SCALE FINDER",76,39,200,22,Justification::left);
-        g.setColour(Colours::white);g.setFont(FontOptions(16));g.drawText("Coche les touches, joue en MIDI ou saisis ta liste de notes.",24,77,612,28,Justification::left);
-        g.setColour(orange);g.drawText("GAMMES EXACTES",24,350,300,24,Justification::left);
+        g.setColour(Colours::white);g.setFont(FontOptions(16));g.drawText(swell::tr("Click the keys, play MIDI or type your list of notes.","Coche les touches, joue en MIDI ou saisis ta liste de notes.",
+                                                 "Marca las teclas, toca por MIDI o escribe tu lista de notas."),24,77,612,28,Justification::left);
+        g.setColour(orange);g.drawText(swell::tr("EXACT SCALES","GAMMES EXACTES","ESCALAS EXACTAS"),24,350,300,24,Justification::left);
         const auto footer = getLocalBounds().removeFromBottom(36).reduced(24, 0);
         g.setColour(Colour(0xff39393e));
         g.drawHorizontalLine(footer.getY(), 24, (float) footer.getRight());

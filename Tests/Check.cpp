@@ -5,7 +5,7 @@ int main(int argc, char** argv) {
     ScopedJuceInitialiser_GUI gui;
     constexpr int whiteKeys = 2741;
     auto found = matches(whiteKeys);
-    if (found.size()!=7 || !found.contains("C majeure") || !found.contains("A mineure naturelle")) return 1;
+    if (found.size()!=7 || !found.contains(swell::tr("C major","C majeure","C mayor")) || !found.contains(swell::tr("A natural minor","A mineure naturelle","A menor natural"))) return 1;
     if (!matches(145).isEmpty() || !matches(0).isEmpty()) return 2;
     if (pitch(String::fromUTF8("Ré♭"))!=1 || pitch("B#")!=0 || pitch("Cb")!=11 || pitch("xyz")!=-1) return 3;
     Processor processor;
